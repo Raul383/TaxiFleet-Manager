@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ro" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <title>Autentificare — TaxiFleet Manager</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-dark text-light d-flex align-items-center justify-content-center vh-100">
+  <div class="card bg-black border-secondary p-4 shadow" style="width: 100%; max-width: 400px;">
+    <h4 class="text-warning fw-bold text-center mb-1">TaxiFleet Manager</h4>
+    <p class="text-secondary text-center small mb-4">Autentificare în platformă</p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for cat, msg in messages %}
+        <div class="alert alert-{{ cat }} py-2 small">{{ msg }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    <form method="POST">
+      <div class="mb-3">
+        <label class="form-label small text-secondary">Utilizator sau Email</label>
+        <input type="text" name="identificator" class="form-control" placeholder="ex: admin_raul sau popescu_ion" required autofocus>
+      </div>
+      <div class="mb-3">
+        <label class="form-label small text-secondary">Parolă</label>
+        <input type="password" name="parola" class="form-control" placeholder="••••••••" required>
+      </div>
+      <button type="submit" class="btn btn-warning w-100 fw-semibold">Intră în cont</button>
+    </form>
+  </div>
+</body>
+</html>

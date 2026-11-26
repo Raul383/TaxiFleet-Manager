@@ -1,0 +1,298 @@
+{% extends "base.html" %}
+{% block content %}
+<h3 class="mb-4">Mentenanță, Sesizări & Combustibil</h3>
+
+<!-- 1. INTERVENTII SERVICE & PIESE -->
+<div class="card bg-black border-secondary mb-4">
+  <div class="card-header border-secondary text-warning fw-bold">1. Înregistrare Intervenție Service (Revizie / Reparație)</div>
+  <div class="card-body">
+    <form method="POST" class="row g-2 align-items-end">
+      <input type="hidden" name="action" value="create_interventie">
+      <div class="col-md-2">
+        <label class="form-label small text-secondary">Autovehicul</label>
+        <select name="id_vehicul" class="form-select form-select-sm" required>
+          {% for m in masini %}<option value="{{ m.id_vehicul }}">{{ m.nr_inmatriculare }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small text-secondary">Atelier</label>
+        <select name="id_atelier" class="form-select form-select-sm" required>
+          {% for at in ateliere %}<option value="{{ at.id_atelier }}">{{ at.denumire }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small text-secondary">Tip / Stare</label>
+        <div class="d-flex gap-1">
+          <select name="tip_interventie" class="form-select form-select-sm">
+            <option value="Reparatie">Reparație</option>
+            <option value="Revizie">Revizie</option>
+          </select>
+          <select name="stare" class="form-select form-select-sm">
+            <option value="In desfasurare">În lucru</option>
+            <option value="Programata">Programată</option>
+            <option value="Finalizata">Finalizată</option>
+          </select>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small text-secondary">Dată început</label>
+        <input type="date" name="data_interventie" class="form-control form-control-sm" required>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small text-secondary">Km / Cost inițial</label>
+        <div class="d-flex gap-1">
+          <input type="number" name="km_la_interventie" placeholder="Km" class="form-control form-control-sm">
+          <input type="number" step="0.01" name="cost_total" placeholder="RON" value="0" class="form-control form-control-sm">
+        </div>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small text-secondary">Sesizare (opțional)</label>
+        <select name="id_sesizare" class="form-select form-select-sm">
+          <option value="">-- Fără sesizare --</option>
+          {% for sd in sesizari_deschise %}<option value="{{ sd.id_sesizare }}">#{{ sd.id_sesizare }} {{ sd.nr_inmatriculare }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-10">
+        <input name="descriere" placeholder="Descriere lucrări efectuate" class="form-control form-control-sm">
+      </div>
+      <div class="col-md-2">
+        <button class="btn btn-warning btn-sm w-100">Salvează Intervenție</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="table-responsive mb-5">
+  <table class="table table-dark table-bordered align-middle small">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Vehicul / Atelier</th>
+        <th>Tip & Stare</th>
+        <th>Perioadă / Km</th>
+        <th>Descriere & Piese Înlocuite</th>
+        <th>Cost Total</th>
+        <th>Acțiuni</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for i in interventii %}
+      <tr>
+        <td>#{{ i.id_interventie }}</td>
+        <td>
+          <div class="fw-bold">{{ i.nr_inmatriculare }}</div>
+          <span class="text-secondary">{{ i.atelier_nume }}</span>
+        </td>
+        <td>
+          <span class="badge bg-secondary">{{ i.tip_interventie }}</span><br>
+          {% if i.stare == 'Finalizata' %}
+            <span class="badge bg-success mt-1">Finalizată</span>
+          {% elif i.stare == 'In desfasurare' %}
+            <span class="badge bg-warning text-dark mt-1">În desfășurare</span>
+          {% else %}
+            <span class="badge bg-info text-dark mt-1">Programată</span>
+          {% endif %}
+        </td>
+        <td>
+          {{ i.data_interventie }} → {{ i.data_finalizare or 'În curs' }}<br>
+          <span class="text-secondary">{{ i.km_la_interventie or '-' }} km</span>
+        </td>
+        <td>
+          <div>{{ i.descriere or '-' }}</div>
+          <details class="mt-1">
+            {% set piese = piese_pe_interventie.get(i.id_interventie, []) %}
+            <summary class="text-warning">Piese înlocuite ({{ piese|length }})</summary>
+            <div class="pt-2">
+              <form method="POST" class="row g-1 mb-2">
+                <input type="hidden" name="action" value="add_piesa">
+                <input type="hidden" name="id_interventie" value="{{ i.id_interventie }}">
+                <div class="col-md-5"><input name="denumire_piesa" placeholder="Denumire piesă" class="form-control form-control-sm" required></div>
+                <div class="col-md-2"><input type="number" name="cantitate" value="1" min="1" class="form-control form-control-sm" required></div>
+                <div class="col-md-3"><input type="number" step="0.01" name="pret_unitar" placeholder="Preț/buc" class="form-control form-control-sm" required></div>
+                <div class="col-md-2"><button class="btn btn-outline-warning btn-sm w-100">+ Piesă</button></div>
+              </form>
+              {% for p in piese %}
+              <div class="d-flex justify-content-between align-items-center border-top border-secondary py-1">
+                <span>{{ p.denumire_piesa }} ({{ p.cantitate }} x {{ p.pret_unitar }} RON)</span>
+                <form method="POST">
+                  <input type="hidden" name="action" value="delete_piesa">
+                  <input type="hidden" name="id_piesa" value="{{ p.id_piesa }}">
+                  <button class="btn btn-outline-danger btn-sm py-0 px-1">x</button>
+                </form>
+              </div>
+              {% endfor %}
+            </div>
+          </details>
+        </td>
+        <td class="fw-bold text-warning">{{ i.cost_total }} RON</td>
+        <td>
+          <div class="d-flex flex-column gap-1">
+            {% if i.stare != 'Finalizata' %}
+            <form method="POST">
+              <input type="hidden" name="action" value="finalize_interventie">
+              <input type="hidden" name="id_interventie" value="{{ i.id_interventie }}">
+              <button class="btn btn-outline-success btn-sm w-100">Finalizează</button>
+            </form>
+            {% endif %}
+            <form method="POST">
+              <input type="hidden" name="action" value="delete_interventie">
+              <input type="hidden" name="id_interventie" value="{{ i.id_interventie }}">
+              <button class="btn btn-outline-danger btn-sm w-100">Șterge</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- 2. SESIZARI DEFECTIUNI -->
+<h5 class="text-warning mb-2">2. Sesizări Defecțiuni de la Șoferi</h5>
+<div class="table-responsive mb-5">
+  <table class="table table-dark table-bordered align-middle small">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Vehicul / Șofer</th>
+        <th>Dată & Descriere</th>
+        <th>Stare</th>
+        <th>Inspecție Administrator</th>
+        <th>Acțiuni</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for se in sesizari %}
+      <tr>
+        <td>#{{ se.id_sesizare }}</td>
+        <td><strong>{{ se.nr_inmatriculare }}</strong><br>{{ se.sofer_nume }}</td>
+        <td><span class="text-secondary">{{ se.data_sesizare }}</span><br>{{ se.descriere }}</td>
+        <td><span class="badge bg-warning text-dark">{{ se.stare }}</span></td>
+        <td>
+          <form method="POST" class="row g-1">
+            <input type="hidden" name="action" value="inspect_sesizare">
+            <input type="hidden" name="id_sesizare" value="{{ se.id_sesizare }}">
+            <div class="col-md-4">
+              <select name="stare" class="form-select form-select-sm">
+                <option value="Noua" {{ 'selected' if se.stare == 'Noua' }}>Nouă</option>
+                <option value="Inspectata" {{ 'selected' if se.stare == 'Inspectata' }}>Inspectată</option>
+                <option value="Trimisa la service" {{ 'selected' if se.stare == 'Trimisa la service' }}>Trimisă la service</option>
+                <option value="Rezolvata" {{ 'selected' if se.stare == 'Rezolvata' }}>Rezolvată</option>
+              </select>
+            </div>
+            <div class="col-md-5">
+              <input name="observatii_inspectie" value="{{ se.observatii_inspectie or '' }}" placeholder="Observații inspecție" class="form-control form-control-sm">
+            </div>
+            <div class="col-md-3">
+              <button class="btn btn-outline-info btn-sm w-100">Salvează</button>
+            </div>
+          </form>
+        </td>
+        <td>
+          <form method="POST">
+            <input type="hidden" name="action" value="delete_sesizare">
+            <input type="hidden" name="id_sesizare" value="{{ se.id_sesizare }}">
+            <button class="btn btn-outline-danger btn-sm">Șterge</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- 3. ALIMENTARI COMBUSTIBIL -->
+<h5 class="text-warning mb-2">3. Alimentări Combustibil</h5>
+<form method="POST" class="row g-2 bg-black p-3 rounded border border-secondary mb-3 align-items-end">
+  <input type="hidden" name="action" value="create_alimentare">
+  <div class="col-md-2">
+    <select name="id_vehicul" class="form-select form-select-sm" required>
+      {% for m in masini %}<option value="{{ m.id_vehicul }}">{{ m.nr_inmatriculare }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2">
+    <select name="id_sofer" class="form-select form-select-sm" required>
+      {% for s in soferi %}<option value="{{ s.id_sofer }}">{{ s.nume }} {{ s.prenume }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2"><input type="datetime-local" name="data_ora" class="form-control form-control-sm" required></div>
+  <div class="col-md-1"><input type="number" step="0.01" name="litri" placeholder="Litri" class="form-control form-control-sm" required></div>
+  <div class="col-md-2"><input type="number" step="0.01" name="suma" placeholder="Sumă RON" class="form-control form-control-sm" required></div>
+  <div class="col-md-1"><input type="number" name="km_bord" placeholder="Km bord" class="form-control form-control-sm" required></div>
+  <div class="col-md-1">
+    <div class="form-check text-light small">
+      <input class="form-check-input" type="checkbox" name="rezervor_plin" id="rezPlin" checked>
+      <label class="form-check-label" for="rezPlin">Plin</label>
+    </div>
+  </div>
+  <div class="col-md-1"><button class="btn btn-warning btn-sm w-100">Adaugă</button></div>
+</form>
+
+<div class="table-responsive mb-5">
+  <table class="table table-dark table-bordered align-middle small">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Vehicul / Șofer</th>
+        <th>Dată și Oră</th>
+        <th>Cantitate</th>
+        <th>Sumă</th>
+        <th>Km Bord</th>
+        <th>Plin</th>
+        <th>Acțiuni</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for al in alimentari %}
+      <tr>
+        <td>{{ al.id_alimentare }}</td>
+        <td><strong>{{ al.nr_inmatriculare }}</strong> — {{ al.sofer_nume }}</td>
+        <td>{{ al.data_ora }}</td>
+        <td>{{ al.litri }} L</td>
+        <td><strong>{{ al.suma }} RON</strong></td>
+        <td>{{ al.km_bord }} km</td>
+        <td>{{ 'Da' if al.rezervor_plin else 'Nu' }}</td>
+        <td>
+          <form method="POST">
+            <input type="hidden" name="action" value="delete_alimentare">
+            <input type="hidden" name="id_alimentare" value="{{ al.id_alimentare }}">
+            <button class="btn btn-outline-danger btn-sm">Șterge</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- 4. ATELIERE SERVICE PARTENERE -->
+<h5 class="text-warning mb-2">4. Ateliere Service Partenere</h5>
+<form method="POST" class="row g-2 bg-black p-3 rounded border border-secondary mb-3">
+  <input type="hidden" name="action" value="create_atelier">
+  <div class="col-md-4"><input name="denumire" placeholder="Denumire atelier" class="form-control form-control-sm" required></div>
+  <div class="col-md-3"><input name="telefon" placeholder="Telefon" class="form-control form-control-sm"></div>
+  <div class="col-md-4"><input name="adresa" placeholder="Adresă" class="form-control form-control-sm"></div>
+  <div class="col-md-1"><button class="btn btn-warning btn-sm w-100">Adaugă</button></div>
+</form>
+
+<table class="table table-dark table-bordered align-middle small">
+  <thead><tr><th>ID</th><th>Denumire</th><th>Telefon</th><th>Adresă</th><th>Acțiuni</th></tr></thead>
+  <tbody>
+    {% for at in ateliere %}
+    <tr>
+      <td>{{ at.id_atelier }}</td>
+      <td class="fw-bold">{{ at.denumire }}</td>
+      <td>{{ at.telefon or '-' }}</td>
+      <td>{{ at.adresa or '-' }}</td>
+      <td>
+        <form method="POST">
+          <input type="hidden" name="action" value="delete_atelier">
+          <input type="hidden" name="id_atelier" value="{{ at.id_atelier }}">
+          <button class="btn btn-outline-danger btn-sm">Șterge</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

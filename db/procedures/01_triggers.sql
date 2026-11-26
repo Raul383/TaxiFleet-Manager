@@ -3,6 +3,7 @@ USE taxifleet;
 -- ==========================================================
 -- TRIGGER RB2: Blocare deschidere tura daca exista acte expirate
 -- ==========================================================
+DROP TRIGGER IF EXISTS trg_verifica_documente_tura;
 DELIMITER //
 CREATE TRIGGER trg_verifica_documente_tura
 BEFORE INSERT ON ture_lucru
@@ -26,117 +27,335 @@ END //
 DELIMITER ;
 
 -- ==========================================================
--- POPULARE DATE DE TEST (SEED)
+-- TRIGGER RB11: Generare alerta la inserare/actualizare document
 -- ==========================================================
+DROP TRIGGER IF EXISTS trg_alerta_document_insert;
+DROP TRIGGER IF EXISTS trg_alerta_document_update;
 
--- 1. Utilizatori
-INSERT INTO utilizatori (nume_utilizator, parola_hash, rol, email) VALUES
-('admin_raul', 'pbkdf2:sha256:260000$hash_admin_1', 'Administrator', 'raul.admin@taxifleet.ro'),
-('popescu_ion', 'pbkdf2:sha256:260000$hash_sofer_1', 'Sofer', 'ion.popescu@taxifleet.ro'),
-('ionescu_mihai', 'pbkdf2:sha256:260000$hash_sofer_2', 'Sofer', 'mihai.ionescu@taxifleet.ro'),
-('vasilescu_dan', 'pbkdf2:sha256:260000$hash_sofer_3', 'Sofer', 'dan.vasilescu@taxifleet.ro'),
-('georgescu_alex', 'pbkdf2:sha256:260000$hash_sofer_4', 'Sofer', 'alex.georgescu@taxifleet.ro');
+DELIMITER //
+CREATE TRIGGER trg_alerta_document_insert
+AFTER INSERT ON documente
+FOR EACH ROW
+BEGIN
+    DECLARE v_zile INT;
+    DECLARE v_nivel ENUM('30 zile','15 zile','Expirat','Info');
+    DECLARE v_tip_nume VARCHAR(100);
+    DECLARE v_titular VARCHAR(100);
 
--- 2. Planuri tarifare
-INSERT INTO planuri_tarifare (denumire, procent_aplicatie, chirie_saptamanala, comision_flota_saptamanal, procent_taxe, prag_curse_bonus, valoare_bonus) VALUES
-('Standard Flota (Masina Firmei)', 25.00, 450.00, 100.00, 10.00, 80, 200.00),
-('Partener Comodat (Masina Proprie)', 25.00, 0.00, 150.00, 10.00, 100, 250.00);
+    IF NEW.data_expirarii IS NOT NULL THEN
+        SET v_zile = DATEDIFF(NEW.data_expirarii, CURDATE());
+        IF v_zile <= 30 THEN
+            IF v_zile < 0 THEN SET v_nivel = 'Expirat';
+            ELSEIF v_zile <= 15 THEN SET v_nivel = '15 zile';
+            ELSE SET v_nivel = '30 zile';
+            END IF;
 
--- 3. Soferi
-INSERT INTO soferi (id_utilizator, nume, prenume, cnp, telefon, adresa, status_activ) VALUES
-(2, 'Popescu', 'Ion', '1850512240011', '0740111222', 'Str. Victoriei nr. 10, Baia Mare', TRUE),
-(3, 'Ionescu', 'Mihai', '1900823240022', '0740222333', 'Bd. Unirii nr. 24, Baia Mare', TRUE),
-(4, 'Vasilescu', 'Dan', '1921104240033', '0740333444', 'Str. Culturii nr. 5, Baia Mare', TRUE),
-(5, 'Georgescu', 'Alex', '1950219240044', '0740444555', 'Str. Independentei nr. 18, Baia Mare', FALSE);
+            SELECT denumire INTO v_tip_nume FROM tipuri_document WHERE id_tip = NEW.id_tip;
+            IF NEW.id_vehicul IS NOT NULL THEN
+                SELECT nr_inmatriculare INTO v_titular FROM autovehicule WHERE id_vehicul = NEW.id_vehicul;
+            ELSE
+                SELECT CONCAT(nume, ' ', prenume) INTO v_titular FROM soferi WHERE id_sofer = NEW.id_sofer;
+            END IF;
 
--- 4. Autovehicule
-INSERT INTO autovehicule (id_plan, nr_inmatriculare, serie_sasiu, marca, model, an_fabricatie, km_curenti, prag_revizie_km, status) VALUES
-(1, 'MM-10-TAX', 'UU15SDAG512345678', 'Dacia', 'Logan', 2021, 142500, 145000, 'Disponibila'),
-(1, 'MM-11-TAX', 'UU15SDAG587654321', 'Dacia', 'Logan', 2022, 98200, 95000, 'Disponibila'), -- A depasit pragul de revizie!
-(1, 'MM-12-TAX', 'TMBJJ7NE4J0123456', 'Skoda', 'Octavia', 2020, 210400, 215000, 'In Service'),
-(2, 'MM-99-PRO', 'WVWZZZ3CZWE654321', 'Volkswagen', 'Passat', 2019, 185000, 190000, 'Disponibila');
+            INSERT INTO alerte (tip_alerta, nivel, mesaj, id_document)
+            VALUES (
+                'Document',
+                v_nivel,
+                CONCAT('Document ', v_nivel, ': ', v_tip_nume, ' (', v_titular, ') - expira la ', NEW.data_expirarii),
+                NEW.id_document
+            );
+        END IF;
+    END IF;
+END //
 
--- 5. Contracte comodat
-INSERT INTO contracte_comodat (id_vehicul, id_sofer, numar_contract, data_inceput, data_sfarsit) VALUES
-(4, 3, 'CMD-2026-001', '2026-01-15', '2027-01-15');
+CREATE TRIGGER trg_alerta_document_update
+AFTER UPDATE ON documente
+FOR EACH ROW
+BEGIN
+    DECLARE v_zile INT;
+    DECLARE v_nivel ENUM('30 zile','15 zile','Expirat','Info');
+    DECLARE v_tip_nume VARCHAR(100);
+    DECLARE v_titular VARCHAR(100);
 
--- 6. Tipuri document
-INSERT INTO tipuri_document (denumire, categorie, obligatoriu, are_expirare) VALUES
-('RCA', 'Masina', TRUE, TRUE),
-('ITP', 'Masina', TRUE, TRUE),
-('Copie Conforma Taxi', 'Masina', TRUE, TRUE),
-('Permis Conducere', 'Sofer', TRUE, TRUE),
-('Atestat Profesional Taxi', 'Sofer', TRUE, TRUE),
-('Cazier Judiciar', 'Sofer', FALSE, TRUE);
+    IF NEW.data_expirarii IS NOT NULL THEN
+        SET v_zile = DATEDIFF(NEW.data_expirarii, CURDATE());
+        IF v_zile <= 30 THEN
+            IF v_zile < 0 THEN SET v_nivel = 'Expirat';
+            ELSEIF v_zile <= 15 THEN SET v_nivel = '15 zile';
+            ELSE SET v_nivel = '30 zile';
+            END IF;
 
--- 7. Documente (XOR: fie id_vehicul, fie id_sofer; includem si expirate / aproape de expirare)
-INSERT INTO documente (id_tip, id_vehicul, id_sofer, numar_document, data_emiterii, data_expirarii, cost) VALUES
-(1, 1, NULL, 'RCA-MM10-2026', '2026-01-10', '2027-01-10', 1450.00),
-(2, 1, NULL, 'ITP-MM10-2026', '2026-06-01', '2026-12-05', 180.00),  -- Expira curand (< 30 zile)
-(1, 2, NULL, 'RCA-MM11-2026', '2026-03-15', '2027-03-15', 1500.00),
-(2, 2, NULL, 'ITP-MM11-2025', '2025-10-01', '2026-10-01', 180.00),  -- EXPIRAT! (va bloca tura pe MM-11-TAX)
-(4, NULL, 1, 'PRM-POP-001',   '2020-05-10', '2030-05-10', 0.00),
-(5, NULL, 1, 'ATS-POP-001',   '2022-04-01', '2027-04-01', 250.00),
-(4, NULL, 2, 'PRM-ION-002',   '2021-07-12', '2031-07-12', 0.00),
-(5, NULL, 2, 'ATS-ION-002',   '2022-02-15', '2027-02-15', 250.00),
-(5, NULL, 3, 'ATS-VAS-003',   '2021-09-01', '2026-09-01', 250.00);  -- EXPIRAT! (soferul 3 are atestat expirat)
+            IF NOT EXISTS (
+                SELECT 1 FROM alerte
+                WHERE id_document = NEW.id_document
+                  AND nivel = v_nivel
+                  AND rezolvata = FALSE
+            ) THEN
+                SELECT denumire INTO v_tip_nume FROM tipuri_document WHERE id_tip = NEW.id_tip;
+                IF NEW.id_vehicul IS NOT NULL THEN
+                    SELECT nr_inmatriculare INTO v_titular FROM autovehicule WHERE id_vehicul = NEW.id_vehicul;
+                ELSE
+                    SELECT CONCAT(nume, ' ', prenume) INTO v_titular FROM soferi WHERE id_sofer = NEW.id_sofer;
+                END IF;
 
--- 8. Atribuiri titulari (M:N)
-INSERT INTO atribuiri_titulari (id_vehicul, id_sofer, data_inceput, data_sfarsit) VALUES
-(1, 1, '2026-01-01', NULL),
-(2, 3, '2026-02-01', NULL),
-(4, 2, '2026-01-15', NULL);
+                INSERT INTO alerte (tip_alerta, nivel, mesaj, id_document)
+                VALUES (
+                    'Document',
+                    v_nivel,
+                    CONCAT('Document ', v_nivel, ': ', v_tip_nume, ' (', v_titular, ') - expira la ', NEW.data_expirarii),
+                    NEW.id_document
+                );
+            END IF;
+        END IF;
+    END IF;
+END //
+DELIMITER ;
 
--- 9. Predictii cerere (pentru ML / surge)
-INSERT INTO predictii_cerere (zi_saptamana, ora, nivel_cerere, multiplicator_sugerat, versiune_model) VALUES
-(5, 18, 'Ridicata', 1.35, 'v1.0-baseline'),
-(5, 22, 'Foarte ridicata', 1.65, 'v1.0-baseline'),
-(6, 23, 'Foarte ridicata', 1.80, 'v1.0-baseline'),
-(1, 10, 'Scazuta', 1.00, 'v1.0-baseline');
+-- ==========================================================
+-- TRIGGER RB12: Generare alerta la depasire prag revizie km
+-- ==========================================================
+DROP TRIGGER IF EXISTS trg_alerta_revizie_update;
 
--- 10. Decont saptamanal
-INSERT INTO decont_saptamanal (id_sofer, id_plan, id_admin_verificare, data_start, data_sfarsit, total_incasat, total_declarat, diferenta, comision_aplicatie, chirie, comision_flota, taxe, net_calculat, total_ajustari, datorie_anterioara, suma_de_plata, datorie_noua, total_ore_lucrate, numar_ture_lungi, flag_norma_sub_48, stare_decont) VALUES
-(1, 1, 1, '2026-11-02 04:00:00', '2026-11-09 04:00:00', 2400.00, 2400.00, 0.00, 600.00, 450.00, 100.00, 240.00, 1010.00, 200.00, 0.00, 1210.00, 0.00, 50.50, 1, FALSE, 'Verificat'),
-(2, 2, 1, '2026-11-02 04:00:00', '2026-11-09 04:00:00', 1850.00, 1790.00, -60.00, 462.50, 0.00, 150.00, 185.00, 1052.50, -50.00, 0.00, 1002.50, 0.00, 42.00, 0, TRUE, 'Generat');
+DELIMITER //
+CREATE TRIGGER trg_alerta_revizie_update
+AFTER UPDATE ON autovehicule
+FOR EACH ROW
+BEGIN
+    IF NEW.prag_revizie_km IS NOT NULL
+       AND NEW.km_curenti >= NEW.prag_revizie_km
+       AND NOT EXISTS (
+           SELECT 1 FROM alerte
+           WHERE id_vehicul = NEW.id_vehicul
+             AND tip_alerta = 'Revizie'
+             AND rezolvata = FALSE
+       ) THEN
+        INSERT INTO alerte (tip_alerta, nivel, mesaj, id_vehicul)
+        VALUES (
+            'Revizie',
+            'Info',
+            CONCAT('Revizie necesara pentru ', NEW.nr_inmatriculare, ': ', NEW.km_curenti, ' km (prag: ', NEW.prag_revizie_km, ' km)'),
+            NEW.id_vehicul
+        );
+    END IF;
+END //
+DELIMITER ;
 
--- 11. Ture lucru (inserate cu date anterioare expirarii sau pe masini/soferi cu acte valide)
-INSERT INTO ture_lucru (id_vehicul, id_sofer, id_decont, id_admin_verificare, data_ora_plecare, km_plecare, data_ora_sosire, km_sosire, total_declarat, stare_tura, inchisa_automat, stare_reconciliere) VALUES
-(1, 1, 1, 1, '2026-11-03 07:00:00', 141800, '2026-11-03 16:30:00', 142050, 620.00, 'Inchisa', FALSE, 'Conforma'),
-(1, 1, 1, 1, '2026-11-04 08:00:00', 142050, '2026-11-04 20:00:00', 142320, 780.00, 'Inchisa', TRUE, 'Conforma'),
-(4, 2, 2, NULL, '2026-11-05 14:00:00', 184500, '2026-11-05 23:00:00', 184780, 540.00, 'Inchisa', FALSE, 'Diferenta semnalata');
+-- ==========================================================
+-- TRIGGER RB3 & F1: Sincronizare status si km_curenti vehicul
+-- ==========================================================
+DROP TRIGGER IF EXISTS trg_tura_start_vehicul;
+DROP TRIGGER IF EXISTS trg_tura_close_vehicul;
+DROP TRIGGER IF EXISTS trg_tura_delete_vehicul;
 
--- 12. Bonuri digitale
-INSERT INTO bonuri_digitale (id_tura, id_decont, id_predictie, numar_serie, suma, multiplicator, suma_surge, data_ora, metoda_plata) VALUES
-(1, 1, 4, 'BON-2026-1001', 35.00, 1.00, 0.00, '2026-11-03 10:15:00', 'Card'),
-(1, 1, 1, 'BON-2026-1002', 54.00, 1.35, 14.00, '2026-11-03 16:10:00', 'Numerar'),
-(2, 1, 2, 'BON-2026-1003', 82.50, 1.65, 32.50, '2026-11-04 19:45:00', 'Card'),
-(3, 2, 3, 'BON-2026-1004', 90.00, 1.80, 40.00, '2026-11-05 22:30:00', 'Numerar'),
-(3, 2, 1, 'BON-2026-1005', 45.00, 1.35, 11.67, '2026-11-05 18:20:00', 'Card');
+DELIMITER //
+CREATE TRIGGER trg_tura_start_vehicul
+AFTER INSERT ON ture_lucru
+FOR EACH ROW
+BEGIN
+    IF NEW.stare_tura IN ('Deschisa', 'Blocata') THEN
+        UPDATE autovehicule
+        SET status = 'In Tura'
+        WHERE id_vehicul = NEW.id_vehicul;
+    END IF;
+END //
 
--- 13. Alimentari
-INSERT INTO alimentari (id_vehicul, id_sofer, data_ora, litri, suma, km_bord, rezervor_plin) VALUES
-(1, 1, '2026-11-03 16:40:00', 38.50, 285.00, 142052, TRUE),
-(4, 2, '2026-11-05 23:15:00', 42.00, 310.00, 184785, TRUE);
+CREATE TRIGGER trg_tura_close_vehicul
+AFTER UPDATE ON ture_lucru
+FOR EACH ROW
+BEGIN
+    IF NEW.stare_tura = 'Inchisa' AND OLD.stare_tura <> 'Inchisa' THEN
+        UPDATE autovehicule
+        SET km_curenti = COALESCE(NEW.km_sosire, km_curenti),
+            status = 'Disponibila'
+        WHERE id_vehicul = NEW.id_vehicul;
+    ELSEIF NEW.stare_tura = 'De completat' AND OLD.stare_tura IN ('Deschisa', 'Blocata') THEN
+        UPDATE autovehicule
+        SET status = 'Disponibila'
+        WHERE id_vehicul = NEW.id_vehicul;
+    END IF;
+END //
 
--- 14. Sesizari, Ateliere, Interventii, Piese
-INSERT INTO sesizari (id_sofer, id_vehicul, id_admin_inspectie, descriere, stare) VALUES
-(1, 3, 1, 'Bataie la articulatia fata dreapta pe drum denivelat', 'Trimisa la service');
+CREATE TRIGGER trg_tura_delete_vehicul
+AFTER DELETE ON ture_lucru
+FOR EACH ROW
+BEGIN
+    IF OLD.stare_tura IN ('Deschisa', 'Blocata') THEN
+        UPDATE autovehicule
+        SET status = 'Disponibila'
+        WHERE id_vehicul = OLD.id_vehicul;
+    END IF;
+END //
+DELIMITER ;
 
-INSERT INTO ateliere_service (denumire, telefon, adresa) VALUES
-('AutoService Nord Baia Mare', '0262223344', 'Bd. Bucuresti nr. 55, Baia Mare');
+-- ==========================================================
+-- TRIGGER RB6: Calcul automat surge pe bonurile digitale
+-- ==========================================================
+DROP TRIGGER IF EXISTS trg_bon_surge_before_insert;
 
-INSERT INTO interventii (id_vehicul, id_atelier, id_admin, id_sesizare, tip_interventie, stare, data_interventie, km_la_interventie, descriere, cost_total) VALUES
-(3, 1, 1, 1, 'Reparatie', 'In desfasurare', '2026-11-10', 210400, 'Inlocuire brat suspensie si bieleta antiruliu', 680.00);
+DELIMITER //
+CREATE TRIGGER trg_bon_surge_before_insert
+BEFORE INSERT ON bonuri_digitale
+FOR EACH ROW
+BEGIN
+    DECLARE v_id_pred INT DEFAULT NULL;
+    DECLARE v_mult DECIMAL(3,2) DEFAULT 1.00;
 
-INSERT INTO piese_interventie (id_interventie, denumire_piesa, cantitate, pret_unitar) VALUES
-(1, 'Brat suspensie fata dreapta', 1, 420.00),
-(1, 'Bieleta antiruliu', 2, 130.00);
+    SELECT id_predictie, multiplicator_sugerat
+    INTO v_id_pred, v_mult
+    FROM predictii_cerere
+    WHERE zi_saptamana = (WEEKDAY(NEW.data_ora) + 1)
+      AND ora = HOUR(NEW.data_ora)
+    ORDER BY id_predictie DESC
+    LIMIT 1;
 
--- 15. Ajustari decont & Alerte
-INSERT INTO ajustari_decont (id_sofer, id_decont, id_admin, id_tura, tip_ajustare, suma, descriere, data_fapta) VALUES
-(1, 1, 1, NULL, 'Bonus curse', 200.00, 'Depasire prag 80 curse saptamanale', '2026-11-08'),
-(2, 2, 1, 3, 'Retinere daune', 50.00, 'Diferenta nejustificata la casa', '2026-11-05');
+    SET NEW.id_predictie = v_id_pred;
+    SET NEW.multiplicator = COALESCE(v_mult, 1.00);
+    SET NEW.suma_surge = ROUND(NEW.suma - (NEW.suma / NEW.multiplicator), 2);
+END //
+DELIMITER ;
 
-INSERT INTO alerte (tip_alerta, nivel, mesaj, id_document, id_vehicul) VALUES
-('Document', 'Expirat', 'ITP expirat pentru autovehiculul MM-11-TAX!', 4, 2),
-('Revizie', '15 zile', 'Autovehiculul MM-11-TAX a depasit pragul de revizie (98200 / 95000 km).', NULL, 2);
+-- ==========================================================
+-- TRIGGER RB7: Reconciliere incasari si alerta la diferenta
+-- ==========================================================
+DROP TRIGGER IF EXISTS trg_tura_reconciliere_before_update;
+DROP TRIGGER IF EXISTS trg_tura_alerta_diferenta;
+
+DELIMITER //
+CREATE TRIGGER trg_tura_reconciliere_before_update
+BEFORE UPDATE ON ture_lucru
+FOR EACH ROW
+BEGIN
+    DECLARE v_total_bonuri DECIMAL(10,2) DEFAULT 0.00;
+
+    IF NEW.stare_tura = 'Inchisa' AND OLD.stare_tura <> 'Inchisa' THEN
+        SELECT COALESCE(SUM(suma), 0.00)
+        INTO v_total_bonuri
+        FROM bonuri_digitale
+        WHERE id_tura = NEW.id_tura;
+
+        IF ABS(COALESCE(NEW.total_declarat, 0.00) - v_total_bonuri) < 0.01 THEN
+            SET NEW.stare_reconciliere = 'Conforma';
+        ELSE
+            SET NEW.stare_reconciliere = 'Diferenta semnalata';
+        END IF;
+    END IF;
+END //
+
+CREATE TRIGGER trg_tura_alerta_diferenta
+AFTER UPDATE ON ture_lucru
+FOR EACH ROW
+BEGIN
+    DECLARE v_total_bonuri DECIMAL(10,2) DEFAULT 0.00;
+
+    IF NEW.stare_tura = 'Inchisa'
+       AND OLD.stare_tura <> 'Inchisa'
+       AND NEW.stare_reconciliere = 'Diferenta semnalata' THEN
+        SELECT COALESCE(SUM(suma), 0.00)
+        INTO v_total_bonuri
+        FROM bonuri_digitale
+        WHERE id_tura = NEW.id_tura;
+
+        INSERT INTO alerte (tip_alerta, nivel, mesaj, id_sofer, id_tura)
+        VALUES (
+            'Diferenta incasari',
+            'Info',
+            CONCAT('Diferenta la tura #', NEW.id_tura, ': declarat ', NEW.total_declarat, ' RON vs bonuri ', v_total_bonuri, ' RON'),
+            NEW.id_sofer,
+            NEW.id_tura
+        );
+    END IF;
+END //
+DELIMITER ;
+
+-- ==========================================================
+-- TRIGGER F5: Alerta la sesizare noua & sincronizare service
+-- ==========================================================
+DROP TRIGGER IF EXISTS trg_sesizare_alerta_insert;
+DROP TRIGGER IF EXISTS trg_interventie_status_insert;
+DROP TRIGGER IF EXISTS trg_interventie_status_update;
+DROP TRIGGER IF EXISTS trg_piesa_cost_insert;
+DROP TRIGGER IF EXISTS trg_piesa_cost_delete;
+
+DELIMITER //
+CREATE TRIGGER trg_sesizare_alerta_insert
+AFTER INSERT ON sesizari
+FOR EACH ROW
+BEGIN
+    DECLARE v_nr VARCHAR(15);
+    SELECT nr_inmatriculare INTO v_nr FROM autovehicule WHERE id_vehicul = NEW.id_vehicul;
+
+    INSERT INTO alerte (tip_alerta, nivel, mesaj, id_sofer, id_vehicul, id_sesizare)
+    VALUES (
+        'Sesizare',
+        'Info',
+        CONCAT('Sesizare noua pentru ', COALESCE(v_nr, 'vehicul'), ': ', LEFT(NEW.descriere, 140)),
+        NEW.id_sofer,
+        NEW.id_vehicul,
+        NEW.id_sesizare
+    );
+END //
+
+CREATE TRIGGER trg_interventie_status_insert
+AFTER INSERT ON interventii
+FOR EACH ROW
+BEGIN
+    IF NEW.stare = 'In desfasurare' THEN
+        UPDATE autovehicule SET status = 'In Service' WHERE id_vehicul = NEW.id_vehicul;
+    END IF;
+    IF NEW.id_sesizare IS NOT NULL THEN
+        UPDATE sesizari
+        SET stare = IF(NEW.stare = 'Finalizata', 'Rezolvata', 'Trimisa la service')
+        WHERE id_sesizare = NEW.id_sesizare;
+    END IF;
+END //
+
+CREATE TRIGGER trg_interventie_status_update
+AFTER UPDATE ON interventii
+FOR EACH ROW
+BEGIN
+    IF NEW.stare = 'In desfasurare' THEN
+        UPDATE autovehicule SET status = 'In Service' WHERE id_vehicul = NEW.id_vehicul;
+    ELSEIF NEW.stare = 'Finalizata' AND OLD.stare <> 'Finalizata' THEN
+        UPDATE autovehicule
+        SET status = 'Disponibila',
+            km_curenti = GREATEST(km_curenti, COALESCE(NEW.km_la_interventie, km_curenti))
+        WHERE id_vehicul = NEW.id_vehicul;
+
+        IF NEW.tip_interventie = 'Revizie' THEN
+            UPDATE alerte
+            SET rezolvata = TRUE
+            WHERE id_vehicul = NEW.id_vehicul AND tip_alerta = 'Revizie' AND rezolvata = FALSE;
+        END IF;
+
+        IF NEW.id_sesizare IS NOT NULL THEN
+            UPDATE sesizari SET stare = 'Rezolvata' WHERE id_sesizare = NEW.id_sesizare;
+        END IF;
+    END IF;
+END //
+
+CREATE TRIGGER trg_piesa_cost_insert
+AFTER INSERT ON piese_interventie
+FOR EACH ROW
+BEGIN
+    UPDATE interventii
+    SET cost_total = (
+        SELECT COALESCE(SUM(cantitate * pret_unitar), 0)
+        FROM piese_interventie
+        WHERE id_interventie = NEW.id_interventie
+    )
+    WHERE id_interventie = NEW.id_interventie;
+END //
+
+CREATE TRIGGER trg_piesa_cost_delete
+AFTER DELETE ON piese_interventie
+FOR EACH ROW
+BEGIN
+    UPDATE interventii
+    SET cost_total = (
+        SELECT COALESCE(SUM(cantitate * pret_unitar), 0)
+        FROM piese_interventie
+        WHERE id_interventie = OLD.id_interventie
+    )
+    WHERE id_interventie = OLD.id_interventie;
+END //
+DELIMITER ;

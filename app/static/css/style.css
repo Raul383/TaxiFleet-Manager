@@ -1,0 +1,15 @@
+.notif-dropdown-menu {
+  width: 350px;
+  max-height: 400px;
+  overflow-y: auto;
+}
+.notif-item-text {
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+.w-input-sm {
+  width: 100px;
+}
+.w-input-md {
+  width: 130px;
+}

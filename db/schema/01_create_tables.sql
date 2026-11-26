@@ -34,16 +34,17 @@ CREATE TABLE planuri_tarifare (
 CREATE TABLE soferi (
   id_sofer       INT AUTO_INCREMENT PRIMARY KEY,
   id_utilizator  INT NOT NULL,
-  nume           VARCHAR(50) NOT NULL,
-  prenume        VARCHAR(50) NOT NULL,
-  cnp            VARCHAR(13) NOT NULL,
-  telefon        VARCHAR(15) NOT NULL,
+  nume           VARCHAR(50)  NOT NULL,
+  prenume        VARCHAR(50)  NOT NULL,
+  cnp            VARCHAR(13)  NOT NULL,
+  telefon        VARCHAR(15)  NOT NULL,
   adresa         VARCHAR(150) NULL,
   status_activ   BOOLEAN NOT NULL DEFAULT TRUE,
-  CONSTRAINT uq_sofer_cont UNIQUE (id_utilizator),
-  CONSTRAINT uq_sofer_cnp  UNIQUE (cnp),
-  CONSTRAINT fk_sofer_cont FOREIGN KEY (id_utilizator) REFERENCES utilizatori(id_utilizator),
-  CONSTRAINT ck_sofer_cnp  CHECK (CHAR_LENGTH(cnp) = 13 AND cnp REGEXP '^[0-9]+$')
+  CONSTRAINT uq_sofer_cont    UNIQUE (id_utilizator),
+  CONSTRAINT uq_sofer_cnp     UNIQUE (cnp),
+  CONSTRAINT fk_sofer_cont    FOREIGN KEY (id_utilizator) REFERENCES utilizatori(id_utilizator),
+  CONSTRAINT ck_sofer_cnp     CHECK (CHAR_LENGTH(cnp) = 13 AND cnp REGEXP '^[0-9]+$'),
+  CONSTRAINT ck_sofer_telefon CHECK (telefon REGEXP '^\\+?[0-9]{10,15}')
 ) ENGINE=InnoDB;
 
 -- 4. AUTOVEHICULE

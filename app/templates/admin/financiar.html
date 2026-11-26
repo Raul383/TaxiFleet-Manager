@@ -1,0 +1,242 @@
+{% extends "base.html" %}
+{% block content %}
+<h3 class="mb-4">Modul Financiar & Decontări</h3>
+
+<!-- 1. GENERARE DECONT SAPTAMANAL -->
+<div class="card bg-black border-secondary mb-4">
+  <div class="card-header border-secondary text-warning fw-bold">1. Generare Decont Săptămânal (Luni 04:00 – Luni 04:00)</div>
+  <div class="card-body">
+    <form method="POST" class="row g-2 align-items-end">
+      <input type="hidden" name="action" value="generate_decont">
+      <div class="col-md-4">
+        <label class="form-label small text-secondary">Șofer</label>
+        <select name="id_sofer" class="form-select" required>
+          {% for s in soferi %}<option value="{{ s.id_sofer }}">{{ s.nume }} {{ s.prenume }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small text-secondary">Început săptămână</label>
+        <input type="datetime-local" name="data_start" class="form-control" required>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small text-secondary">Sfârșit săptămână</label>
+        <input type="datetime-local" name="data_sfarsit" class="form-control" required>
+      </div>
+      <div class="col-md-2">
+        <button class="btn btn-warning w-100">Generează Decont</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- LISTA DECONTURI -->
+<h5 class="text-warning mb-2">Deconturi Generate</h5>
+<div class="table-responsive mb-5">
+  <table class="table table-dark table-bordered align-middle small">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Șofer / Plan</th>
+        <th>Perioadă</th>
+        <th>Încasat / Declarat</th>
+        <th>Rețineri (App/Chirie/Flotă/Taxe)</th>
+        <th>Net / Ajustări / Datorii</th>
+        <th>De Plată</th>
+        <th>Ore</th>
+        <th>Stare</th>
+        <th>Acțiuni</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for d in deconturi %}
+      <tr>
+        <td>#{{ d.id_decont }}</td>
+        <td>
+          <div class="fw-bold">{{ d.sofer_nume }}</div>
+          <span class="text-secondary">{{ d.plan_nume }}</span>
+        </td>
+        <td>{{ d.data_start }}<br>{{ d.data_sfarsit }}</td>
+        <td>
+          Bonuri: <strong>{{ d.total_incasat }} RON</strong><br>
+          Declarat: {{ d.total_declarat }} RON<br>
+          Dif: <span class="{{ 'text-danger fw-bold' if d.diferenta < 0 else 'text-success' }}">{{ d.diferenta }} RON</span>
+        </td>
+        <td>
+          App: {{ d.comision_aplicatie }} | Chirie: {{ d.chirie }}<br>
+          Flotă: {{ d.comision_flota }} | Taxe: {{ d.taxe }}
+        </td>
+        <td>
+          Net: {{ d.net_calculat }} RON<br>
+          Ajustări: {{ d.total_ajustari }} RON<br>
+          Dat. ant: {{ d.datorie_anterioara }} | Dat. nouă: <span class="text-danger">{{ d.datorie_noua }}</span>
+        </td>
+        <td class="fw-bold text-warning fs-6">{{ d.suma_de_plata }} RON</td>
+        <td>
+          {{ d.total_ore_lucrate }} h
+          {% if d.flag_norma_sub_48 %}<br><span class="badge bg-warning text-dark">Sub 48h</span>{% endif %}
+        </td>
+        <td>
+          {% if d.stare_decont == 'Generat' %}
+            <span class="badge bg-secondary">Generat</span>
+          {% elif d.stare_decont == 'Verificat' %}
+            <span class="badge bg-info text-dark">Verificat</span>
+          {% else %}
+            <span class="badge bg-success">Achitat</span>
+          {% endif %}
+        </td>
+        <td>
+          <div class="d-flex flex-column gap-1">
+            {% if d.stare_decont == 'Generat' %}
+            <form method="POST">
+              <input type="hidden" name="action" value="verify_decont">
+              <input type="hidden" name="id_decont" value="{{ d.id_decont }}">
+              <button class="btn btn-outline-info btn-sm w-100">Verifică</button>
+            </form>
+            {% endif %}
+            {% if d.stare_decont != 'Achitat' %}
+            <form method="POST">
+              <input type="hidden" name="action" value="pay_decont">
+              <input type="hidden" name="id_decont" value="{{ d.id_decont }}">
+              <button class="btn btn-outline-success btn-sm w-100">Achită</button>
+            </form>
+            <form method="POST">
+              <input type="hidden" name="action" value="delete_decont">
+              <input type="hidden" name="id_decont" value="{{ d.id_decont }}">
+              <button class="btn btn-outline-danger btn-sm w-100">Șterge</button>
+            </form>
+            {% endif %}
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- 2. AJUSTARI DECONT -->
+<div class="card bg-black border-secondary mb-5">
+  <div class="card-header border-secondary text-warning fw-bold">2. Adaugă Ajustare Decont (Amendă / Reținere Daune / Bonus)</div>
+  <div class="card-body">
+    <form method="POST" class="row g-2">
+      <input type="hidden" name="action" value="add_ajustare">
+      <div class="col-md-3">
+        <select name="id_sofer" class="form-select" required>
+          {% for s in soferi %}<option value="{{ s.id_sofer }}">{{ s.nume }} {{ s.prenume }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <select name="tip_ajustare" class="form-select">
+          <option value="Amenda">Amendă</option>
+          <option value="Retinere daune">Reținere daune</option>
+          <option value="Bonus curse">Bonus curse</option>
+        </select>
+      </div>
+      <div class="col-md-2"><input type="number" step="0.01" name="suma" class="form-control" placeholder="Sumă RON" required></div>
+      <div class="col-md-2"><input type="date" name="data_fapta" class="form-control" required></div>
+      <div class="col-md-2"><input name="descriere" class="form-control" placeholder="Descriere" required></div>
+      <div class="col-md-1"><button class="btn btn-warning w-100">Adaugă</button></div>
+    </form>
+  </div>
+</div>
+
+<!-- 3. PLANURI TARIFARE -->
+<h5 class="text-warning mb-2">3. Planuri Tarifare</h5>
+<form method="POST" class="row g-2 bg-black p-3 rounded border border-secondary mb-3">
+  <input type="hidden" name="action" value="create_plan">
+  <div class="col-md-2"><input name="denumire" class="form-control form-control-sm" placeholder="Denumire plan" required></div>
+  <div class="col-md-1"><input type="number" step="0.01" name="procent_aplicatie" class="form-control form-control-sm" placeholder="App %" value="25" required></div>
+  <div class="col-md-2"><input type="number" step="0.01" name="chirie_saptamanala" class="form-control form-control-sm" placeholder="Chirie RON" value="0" required></div>
+  <div class="col-md-2"><input type="number" step="0.01" name="comision_flota_saptamanal" class="form-control form-control-sm" placeholder="Comision flotă" value="0" required></div>
+  <div class="col-md-1"><input type="number" step="0.01" name="procent_taxe" class="form-control form-control-sm" placeholder="Taxe %" value="0" required></div>
+  <div class="col-md-1"><input type="number" name="prag_curse_bonus" class="form-control form-control-sm" placeholder="Prag curse" value="0" required></div>
+  <div class="col-md-2"><input type="number" step="0.01" name="valoare_bonus" class="form-control form-control-sm" placeholder="Bonus RON" value="0" required></div>
+  <div class="col-md-1"><button class="btn btn-warning btn-sm w-100">Adaugă</button></div>
+</form>
+
+<div class="table-responsive mb-5">
+  <table class="table table-dark table-bordered align-middle small">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Denumire</th>
+        <th>App (%)</th>
+        <th>Chirie (RON)</th>
+        <th>Flotă (RON)</th>
+        <th>Taxe (%)</th>
+        <th>Prag Curse</th>
+        <th>Bonus (RON)</th>
+        <th>Acțiuni</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in planuri %}
+      <tr>
+        <td>{{ p.id_plan }}</td>
+        <td class="fw-bold">{{ p.denumire }}</td>
+        <td>
+          <form id="upd-plan-{{ p.id_plan }}" method="POST">
+            <input type="hidden" name="action" value="update_plan">
+            <input type="hidden" name="id_plan" value="{{ p.id_plan }}">
+          </form>
+          <input form="upd-plan-{{ p.id_plan }}" type="number" step="0.01" name="procent_aplicatie" value="{{ p.procent_aplicatie }}" class="form-control form-control-sm w-input-sm" required>
+        </td>
+        <td><input form="upd-plan-{{ p.id_plan }}" type="number" step="0.01" name="chirie_saptamanala" value="{{ p.chirie_saptamanala }}" class="form-control form-control-sm w-input-md" required></td>
+        <td><input form="upd-plan-{{ p.id_plan }}" type="number" step="0.01" name="comision_flota_saptamanal" value="{{ p.comision_flota_saptamanal }}" class="form-control form-control-sm w-input-md" required></td>
+        <td><input form="upd-plan-{{ p.id_plan }}" type="number" step="0.01" name="procent_taxe" value="{{ p.procent_taxe }}" class="form-control form-control-sm w-input-sm" required></td>
+        <td><input form="upd-plan-{{ p.id_plan }}" type="number" name="prag_curse_bonus" value="{{ p.prag_curse_bonus }}" class="form-control form-control-sm w-input-sm" required></td>
+        <td><input form="upd-plan-{{ p.id_plan }}" type="number" step="0.01" name="valoare_bonus" value="{{ p.valoare_bonus }}" class="form-control form-control-sm w-input-md" required></td>
+        <td class="d-flex gap-1">
+          <button form="upd-plan-{{ p.id_plan }}" class="btn btn-outline-info btn-sm">Salvează</button>
+          <form method="POST">
+            <input type="hidden" name="action" value="delete_plan">
+            <input type="hidden" name="id_plan" value="{{ p.id_plan }}">
+            <button class="btn btn-outline-danger btn-sm">Șterge</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- 4. RECONCILIERE TURE INCHISE -->
+<h5 class="text-warning mb-2">4. Reconciliere Ture Închise</h5>
+<div class="table-responsive">
+  <table class="table table-dark table-bordered align-middle small">
+    <thead>
+      <tr>
+        <th>Tură</th>
+        <th>Mașină / Șofer</th>
+        <th>Dată Plecare</th>
+        <th>Declarat</th>
+        <th>Bonuri Digitale</th>
+        <th>Stare Reconciliere</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in reconcilieri %}
+      <tr>
+        <td>#{{ r.id_tura }}</td>
+        <td>{{ r.nr_inmatriculare }} — {{ r.sofer_nume }}</td>
+        <td>{{ r.data_ora_plecare }}</td>
+        <td><strong>{{ r.total_declarat }} RON</strong></td>
+        <td>{{ r.suma_bonuri }} RON ({{ r.nr_bonuri }} bonuri)</td>
+        <td>
+          <form method="POST" class="d-flex gap-1">
+            <input type="hidden" name="action" value="reconcile_tura">
+            <input type="hidden" name="id_tura" value="{{ r.id_tura }}">
+            <select name="stare_reconciliere" class="form-select form-select-sm w-input-md">
+              <option value="In curs" {{ 'selected' if r.stare_reconciliere == 'In curs' }}>În curs</option>
+              <option value="Conforma" {{ 'selected' if r.stare_reconciliere == 'Conforma' }}>Conformă</option>
+              <option value="Diferenta semnalata" {{ 'selected' if r.stare_reconciliere == 'Diferenta semnalata' }}>Diferență semnalată</option>
+              <option value="Verificata" {{ 'selected' if r.stare_reconciliere == 'Verificata' }}>Verificată</option>
+            </select>
+            <button class="btn btn-outline-warning btn-sm">Actualizează</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

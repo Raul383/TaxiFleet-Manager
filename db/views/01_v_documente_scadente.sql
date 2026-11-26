@@ -11,8 +11,8 @@ SELECT
     DATEDIFF(d.data_expirarii, CURDATE()) AS zile_ramase,
     CASE 
         WHEN d.data_expirarii < CURDATE() THEN 'Expirat'
-        WHEN DATEDIFF(d.data_expirarii, CURDATE()) <= 15 THEN 'Urgent (<=15 zile)'
-        ELSE 'Atentie (<=30 zile)'
+        WHEN DATEDIFF(d.data_expirarii, CURDATE()) <= 15 THEN 'Urgent'
+        ELSE 'Atentie'
     END AS status_valabilitate
 FROM documente d
 JOIN tipuri_document td ON d.id_tip = td.id_tip

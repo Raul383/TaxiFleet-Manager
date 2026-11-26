@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block content %}
+<h3>Ture de Lucru & Bonuri Digitale</h3>
+<form method="POST" class="row g-2 bg-black p-3 rounded border border-secondary mb-4">
+  <input type="hidden" name="action" value="create">
+  <div class="col-md-3">
+    <select name="id_vehicul" class="form-select" required>
+      {% for m in masini %}<option value="{{ m.id_vehicul }}">{{ m.nr_inmatriculare }} ({{ m.km_curenti }} km)</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-md-3">
+    <select name="id_sofer" class="form-select" required>
+      {% for s in soferi %}<option value="{{ s.id_sofer }}">{{ s.nume }} {{ s.prenume }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-md-3"><input type="datetime-local" name="data_ora_plecare" class="form-control" required></div>
+  <div class="col-md-2"><input type="number" name="km_plecare" class="form-control" placeholder="Km plecare" required></div>
+  <div class="col-md-1"><button class="btn btn-warning w-100">Start</button></div>
+</form>
+
+<table class="table table-dark table-bordered align-middle">
+  <thead>
+    <tr>
+      <th>ID</th>
+      <th>Mașină / Șofer</th>
+      <th>Plecare / Km</th>
+      <th>Stare & Reconciliere</th>
+      <th>Închidere / Detalii Financiare</th>
+      <th>Acțiuni</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for t in lista %}
+    <tr>
+      <td>{{ t.id_tura }}</td>
+      <td>
+        <div class="fw-bold">{{ t.nr_inmatriculare }}</div>
+        <div class="text-secondary small">{{ t.sofer_nume }}</div>
+      </td>
+      <td>{{ t.data_ora_plecare }}<br><span class="text-secondary small">{{ t.km_plecare }} km</span></td>
+      <td>
+        <div class="mb-1">
+          {% if t.stare_tura == 'Deschisa' %}
+            <span class="badge bg-primary">Deschisă</span>
+          {% elif t.stare_tura == 'Blocata' %}
+            <span class="badge bg-danger">Blocată</span>
+          {% elif t.stare_tura == 'De completat' %}
+            <span class="badge bg-warning text-dark">De completat</span>
+          {% else %}
+            <span class="badge bg-success">Închisă</span>
+          {% endif %}
+        </div>
+        <div>
+          {% if t.stare_reconciliere == 'Conforma' %}
+            <span class="badge bg-success">Conformă</span>
+          {% elif t.stare_reconciliere == 'Diferenta semnalata' %}
+            <span class="badge bg-danger">Diferență semnalată</span>
+          {% elif t.stare_reconciliere == 'Verificata' %}
+            <span class="badge bg-info text-dark">Verificată</span>
+          {% else %}
+            <span class="badge bg-secondary">În curs</span>
+          {% endif %}
+        </div>
+      </td>
+      <td>
+        {% if t.stare_tura in ['Deschisa', 'Blocata', 'De completat'] %}
+        <form method="POST" class="d-flex gap-1 align-items-center mb-2">
+          <input type="hidden" name="action" value="close">
+          <input type="hidden" name="id_tura" value="{{ t.id_tura }}">
+          <input type="datetime-local" name="data_ora_sosire"
+                 value="{{ t.data_ora_sosire.strftime('%Y-%m-%dT%H:%M') if t.data_ora_sosire else '' }}"
+                 class="form-control form-control-sm" required>
+          <input type="number" name="km_sosire" placeholder="Km sosire"
+                 class="form-control form-control-sm w-input-md" required>
+          <input type="number" step="0.01" name="total_declarat" placeholder="Declarat RON"
+                 class="form-control form-control-sm w-input-md" required>
+          <button class="btn btn-success btn-sm">
+            {{ 'Completează' if t.stare_tura == 'De completat' else 'Închide' }}
+          </button>
+        </form>
+        {% else %}
+          <div>Sosire: {{ t.data_ora_sosire }} ({{ t.km_sosire }} km)</div>
+          <div>
+            Declarat: <strong>{{ t.total_declarat }} RON</strong> |
+            Bonuri ({{ t.nr_bonuri }}): <strong>{{ '%.2f'|format(t.total_bonuri) }} RON</strong>
+          </div>
+        {% endif %}
+
+        <details class="mt-1">
+          <summary class="small text-warning">Bonuri digitale ({{ t.nr_bonuri }} — {{ '%.2f'|format(t.total_bonuri) }} RON)</summary>
+          <div class="pt-2">
+            {% if t.stare_tura == 'Deschisa' %}
+            <form method="POST" class="row g-1 mb-2">
+              <input type="hidden" name="action" value="add_bon">
+              <input type="hidden" name="id_tura" value="{{ t.id_tura }}">
+              <div class="col-md-5">
+                <input name="numar_serie" placeholder="Serie (opțional)" class="form-control form-control-sm">
+              </div>
+              <div class="col-md-3">
+                <input type="number" step="0.01" name="suma" placeholder="Sumă RON" class="form-control form-control-sm" required>
+              </div>
+              <div class="col-md-4">
+                <select name="metoda_plata" class="form-select form-select-sm">
+                  <option value="Card">Card</option>
+                  <option value="Numerar">Numerar</option>
+                </select>
+              </div>
+              <div class="col-md-8">
+                <input type="datetime-local" name="data_ora" class="form-control form-control-sm" required>
+              </div>
+              <div class="col-md-4">
+                <button class="btn btn-outline-warning btn-sm w-100 text-nowrap">+ Bon</button>
+              </div>
+            </form>
+            {% endif %}
+          </div>
+        </details>
+      </td>
+      <td>
+        <div class="d-flex gap-1">
+          {% if t.stare_tura == 'Inchisa' and t.stare_reconciliere != 'Verificata' %}
+          <form method="POST">
+            <input type="hidden" name="action" value="verify">
+            <input type="hidden" name="id_tura" value="{{ t.id_tura }}">
+            <button class="btn btn-outline-info btn-sm">Verifică</button>
+          </form>
+          {% endif %}
+          <form method="POST">
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="id_tura" value="{{ t.id_tura }}">
+            <button class="btn btn-outline-danger btn-sm">Șterge</button>
+          </form>
+        </div>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

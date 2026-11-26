@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block content %}
+<h3 class="mb-4">Contracte de Comodat</h3>
+
+<form method="POST" class="row g-2 bg-black p-3 rounded border border-secondary mb-4 align-items-end">
+  <input type="hidden" name="action" value="create">
+  <div class="col-md-3">
+    <label class="form-label small text-secondary">Autovehicul</label>
+    <select name="id_vehicul" class="form-select" required>
+      {% for m in masini %}<option value="{{ m.id_vehicul }}">{{ m.nr_inmatriculare }} - {{ m.marca }} {{ m.model }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-md-3">
+    <label class="form-label small text-secondary">Șofer proprietar</label>
+    <select name="id_sofer" class="form-select" required>
+      {% for s in soferi %}<option value="{{ s.id_sofer }}">{{ s.nume }} {{ s.prenume }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-md-2">
+    <label class="form-label small text-secondary">Număr contract</label>
+    <input name="numar_contract" class="form-control" placeholder="ex. CMD-2026-01" required>
+  </div>
+  <div class="col-md-1">
+    <label class="form-label small text-secondary">Început</label>
+    <input type="date" name="data_inceput" class="form-control" required>
+  </div>
+  <div class="col-md-2">
+    <label class="form-label small text-secondary">Sfârșit</label>
+    <input type="date" name="data_sfarsit" class="form-control" required>
+  </div>
+  <div class="col-md-1">
+    <button class="btn btn-warning w-100">Adaugă</button>
+  </div>
+</form>
+
+<table class="table table-dark table-bordered align-middle">
+  <thead>
+    <tr>
+      <th>ID</th>
+      <th>Nr. Contract</th>
+      <th>Autovehicul</th>
+      <th>Șofer Proprietar</th>
+      <th>Perioadă</th>
+      <th>Status</th>
+      <th>Acțiuni</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for c in lista %}
+    <tr>
+      <td>{{ c.id_contract }}</td>
+      <td class="fw-bold text-warning">{{ c.numar_contract }}</td>
+      <td>{{ c.nr_inmatriculare }} ({{ c.marca }} {{ c.model }})</td>
+      <td>{{ c.sofer_nume }}</td>
+      <td>{{ c.data_inceput }} → {{ c.data_sfarsit }}</td>
+      <td>
+        {% if c.este_activ %}
+          <span class="badge bg-success">Activ</span>
+        {% else %}
+          <span class="badge bg-secondary">Expirat</span>
+        {% endif %}
+      </td>
+      <td>
+        <form method="POST">
+          <input type="hidden" name="action" value="delete">
+          <input type="hidden" name="id_contract" value="{{ c.id_contract }}">
+          <button class="btn btn-outline-danger btn-sm">Șterge</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

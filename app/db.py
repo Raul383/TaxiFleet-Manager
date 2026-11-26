@@ -26,11 +26,13 @@ def format_db_error(err: Error) -> str:
         return f"Regulă de business încălcată (RB2): {err.msg}"
     if err.errno in (3819, 4025):
         if "ck_doc_proprietar" in msg:
-            return "Constrângere XOR încălcată (RB4): Un document trebuie asociat EXACT unei mașini SAU unui șofer (nu ambelor, nu niciunuia)."
+            return "Un document trebuie asociat EXACT unei mașini SAU unui șofer (nu ambelor, nu niciunuia)."
         if "ck_tura_km" in msg:
-            return "Validare eșuată: Kilometrajul de sosire nu poate fi mai mic decât kilometrajul de plecare."
+            return "Kilometrajul de sosire nu poate fi mai mic decât kilometrajul de plecare."
         if "ck_sofer_cnp" in msg:
-            return "Validare eșuată: CNP-ul trebuie să conțină exact 13 cifre."
+            return "CNP-ul trebuie să conțină exact 13 cifre."
+        if "ck_sofer_telefon" in msg:
+            return "Numărul de telefon trebuie să conțină între 10 și 15 cifre (opțional '+' la început)."
         return f"Constrângere de integritate (CHECK) încălcată: {err.msg}"
     if err.errno == 1062:
         return f"Valoare duplicată: Există deja o înregistrare cu aceste date unice ({err.msg})."
