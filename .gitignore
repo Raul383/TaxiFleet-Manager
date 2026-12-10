@@ -9,3 +9,5 @@ venv/
 .idea/
 .vscode/
 .env
+ml/model_cerere.joblib
+app/db.py
