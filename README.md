@@ -1,5 +1,5 @@
 # Sistem de Gestiune a Autovehiculelor, Personalului și Veniturilor pentru o Firmă de Taximetrie
-Prezentarea acestui proiect se gaseste [aici](https://canva.link/aubzkz4tzfex43d)
+Prezentarea acestui proiect se găsește pe [Canva](https://canva.link/aubzkz4tzfex43d)
 
 ## 1. Domeniul și Problema Concretă
 
